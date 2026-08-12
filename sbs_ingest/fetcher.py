@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -100,6 +101,7 @@ def fetch_state_to_cache(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     raw_path = out_dir / f"{state_code}.json.gz"
+    temp_path = out_dir / f".{state_code}.json.gz.tmp"
     meta_path = out_dir / f"{state_code}.meta.json"
     payload = build_search_payload(state_code)
 
@@ -130,13 +132,17 @@ def fetch_state_to_cache(
                 resp.raise_for_status()
                 sha256 = hashlib.sha256()
                 bytes_written = 0
-                with gzip.open(raw_path, "wb") as gz:
-                    for chunk in resp.iter_bytes():
-                        if not chunk:
-                            continue
-                        gz.write(chunk)
-                        sha256.update(chunk)
-                        bytes_written += len(chunk)
+                try:
+                    with gzip.open(temp_path, "wb") as gz:
+                        for chunk in resp.iter_bytes():
+                            if not chunk:
+                                continue
+                            gz.write(chunk)
+                            sha256.update(chunk)
+                            bytes_written += len(chunk)
+                    os.replace(temp_path, raw_path)
+                finally:
+                    temp_path.unlink(missing_ok=True)
 
                 pulled_at = datetime.now(timezone.utc).isoformat()
                 return FetchResult(
@@ -150,6 +156,7 @@ def fetch_state_to_cache(
                     pulled_at=pulled_at,
                 )
         except (httpx.HTTPError, httpx.NetworkError, OSError) as exc:
+            temp_path.unlink(missing_ok=True)
             last_error = exc
             if attempt >= max_retries:
                 break

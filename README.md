@@ -5,6 +5,7 @@ Command-line tool to download SBA Small Business Search (SBS) results by state/t
 ## Features
 
 - Polite single-threaded fetches with retries/backoff
+- Atomic raw-cache writes that preserve the last known-good download if a transfer is interrupted
 - Raw cache files in `data/raw/{STATE}.json.gz` plus metadata JSON
 - Streaming import from gzip via `ijson` (avoids loading large responses into RAM)
 - Upsert by `entity_detail_id`
@@ -52,6 +53,7 @@ python -m sbs_ingest.cli import-raw --db sqlite:///sbs.db --file data/raw/FL.jso
 
 ## Notes
 
+- Downloads are written to a temporary file and atomically moved into place only after the response finishes. An interrupted transfer cannot overwrite a previously valid cache file.
 - The explicit supported geography list includes `FL` because Florida is referenced in the spec examples and acceptance criteria.
 - Raw cache metadata includes `pulled_at`, `http_status`, `content_length`, `etag`, `record_count`, and `sha256`.
 - `entity_detail_id` is required for insertion; records missing it are skipped.
